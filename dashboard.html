@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZaZen Freezer — EVD-Free Control Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b111e;
+      --card: #121a2b;
+      --border: #1f2b44;
+      --text: #e6edf7;
+      --muted: #8a9bb8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.4;
+    }
+    .container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px;
+    }
+    .title h1 { font-size: 1.25rem; font-weight: 600; }
+    .title p { font-size: 0.82rem; color: var(--muted); }
+    .serial-bar { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      background: #1e293b; color: var(--muted); border: 1px solid var(--border);
+    }
+    .badge.connected { background: rgba(34,197,94,0.15); color: var(--green); border-color: rgba(34,197,94,0.4); }
+    .badge.on { background: rgba(34,197,94,0.15); color: var(--green); border-color: rgba(34,197,94,0.4); }
+    .badge.off { background: rgba(239,68,68,0.15); color: var(--red); border-color: rgba(239,68,68,0.4); }
+    button {
+      cursor: pointer; border: 1px solid var(--border); background: #1c2841; color: var(--text);
+      padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; transition: 0.15s;
+    }
+    button:hover:not(:disabled) { background: #263657; border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: #0284c7; border-color: #38bdf8; }
+    button.primary:hover:not(:disabled) { background: #0369a1; }
+    button.btn-on { background: rgba(34,197,94,0.18); border-color: var(--green); color: var(--green); }
+    button.btn-off { background: rgba(239,68,68,0.18); border-color: var(--red); color: var(--red); }
+    button.btn-auto { background: rgba(56,189,248,0.15); border-color: var(--accent); color: var(--accent); }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .value { font-size: 1.65rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    .main-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 16px; }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+
+    .master-bar {
+      display: flex; gap: 10px; align-items: center; justify-content: space-between;
+      background: #0e1525; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+    }
+    .master-btn { flex: 1; padding: 10px 14px; font-size: 0.9rem; }
+    .master-btn.active-auto { background: rgba(56,189,248,0.22); border-color: var(--accent); color: var(--accent); }
+    .master-btn.active-manual { background: rgba(245,158,11,0.22); border-color: var(--amber); color: var(--amber); }
+    .control-group {
+      background: #0e1525; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .control-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    input[type="number"], input[type="text"] {
+      background: #0b111e; border: 1px solid var(--border); color: var(--text);
+      padding: 7px 10px; border-radius: 8px; font-size: 0.88rem;
+    }
+
+    .valve-bar-wrap {
+      height: 18px; background: #0b111e; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+    }
+    .valve-bar {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.25s ease;
+    }
+
+    canvas {
+      width: 100%; height: 240px; background: #0b111e; border: 1px solid var(--border); border-radius: 10px;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .log-box {
+      background: #070b14; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; height: 180px; overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; color: #b6c4dc;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title">
+        <h1>ZaZen Freezer — EVD-Free Manual &amp; Live Dashboard</h1>
+        <p>R290 • Huba 0–10 bar (SEN0262) • ULN2003 5-Wire EEV • Relay Compressor</p>
+      </div>
+      <div class="serial-bar">
+        <span id="connBadge" class="badge">Disconnected</span>
+        <button id="btnConnect" class="primary">Connect ESP32 (115200)</button>
+        <button id="btnDisconnect" disabled>Disconnect</button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="label">Cabinet Temp (NTC)</div>
+        <div class="value" id="valCab">-- °C</div>
+        <div class="sub" id="subCab">Setpoint: -- °C</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Suction Temp (P1)</div>
+        <div class="value" id="valTsuc">-- °C</div>
+        <div class="sub">DS18B20 GPIO 26</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Probe 2 Temp (P2)</div>
+        <div class="value" id="valTp2">-- °C</div>
+        <div class="sub">DS18B20 GPIO 25</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Suction Pressure</div>
+        <div class="value" id="valPres">-- bar</div>
+        <div class="sub" id="subPres">-- mA • Tsat: -- °C</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Superheat (R290)</div>
+        <div class="value" id="valSH">-- K</div>
+        <div class="sub">Target: 6.0 K</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Compressor &amp; Fan</div>
+        <div class="value" style="font-size:1.2rem; margin-top:8px;">
+          <span id="badgeComp" class="badge off">COMP OFF</span>
+        </div>
+        <div class="sub" id="subFan">EC Fan Speed: -- / 4</div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <!-- Controls -->
+      <div class="card">
+        <h2>
+          Manual &amp; Setpoint Controls
+          <span id="masterBadge" class="badge">AUTO</span>
+        </h2>
+
+        <div class="master-bar">
+          <button id="btnMasterAuto" class="master-btn active-auto">MASTER: AUTO</button>
+          <button id="btnMasterManual" class="master-btn">MASTER: MANUAL</button>
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <strong>Compressor Relay (GPIO 23)</strong>
+            <span id="compModeLabel" class="badge">AUTO</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn-on" data-cmd="comp on">Force ON</button>
+            <button class="btn-off" data-cmd="comp off">Force OFF</button>
+            <button class="btn-auto" data-cmd="comp auto">AUTO Thermostat</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <strong>EEV Stepper (0 – 480 steps)</strong>
+            <span id="eevStatusLabel" class="badge">0 / 480 (AUTO)</span>
+          </div>
+          <div class="valve-bar-wrap">
+            <div id="eevBar" class="valve-bar"></div>
+          </div>
+          <input id="eevSlider" type="range" min="0" max="480" step="10" value="0" />
+          <div class="control-row">
+            <span>Target: <strong id="eevSliderVal">0</strong> steps</span>
+            <div class="btn-row">
+              <button class="primary" id="btnSendEev">Set Steps</button>
+              <button class="btn-auto" data-cmd="eev auto">AUTO PI</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button data-eev="0">0 (Close)</button>
+            <button data-eev="120">120 (25%)</button>
+            <button data-eev="240">240 (50%)</button>
+            <button data-eev="360">360 (75%)</button>
+            <button data-eev="480">480 (Open)</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <strong>Cabinet Setpoint (°C)</strong>
+            <div class="btn-row">
+              <input id="spInput" type="number" step="0.5" value="-18.0" style="width:90px;" />
+              <button class="primary" id="btnSetSp">Apply</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Chart -->
+      <div class="card">
+        <h2>
+          Live Telemetry Chart
+          <button id="btnClearChart" style="padding:4px 10px; font-size:0.75rem;">Clear</button>
+        </h2>
+        <canvas id="chart" width="640" height="240"></canvas>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--accent)"></i> Cabinet (°C)</span>
+          <span><i class="dot" style="background:var(--green)"></i> Suction (°C)</span>
+          <span><i class="dot" style="background:var(--amber)"></i> Superheat (K)</span>
+          <span><i class="dot" style="background:var(--purple)"></i> EEV (% / 2)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Serial Console -->
+    <section class="card">
+      <h2>
+        Serial Monitor (115200 baud)
+        <button id="btnClearLog" style="padding:4px 10px; font-size:0.75rem;">Clear Log</button>
+      </h2>
+      <div id="logBox" class="log-box">Click "Connect ESP32 (115200)" in Chrome or Edge to start...</div>
+      <div class="control-row">
+        <input id="rawCmd" type="text" placeholder="Type raw command (e.g. help, eev 200, comp on)..." style="flex:1;" />
+        <button id="btnSendRaw" class="primary">Send</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let port = null, reader = null, writer = null, keepReading = false;
+    const history = { cab: [], tsuc: [], sh: [], eevPct: [] };
+    const MAX_POINTS = 90;
+
+    const $ = (id) => document.getElementById(id);
+
+    function appendLog(line) {
+      const box = $('logBox');
+      const div = document.createElement('div');
+      div.textContent = line;
+      box.appendChild(div);
+      while (box.children.length > 200) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendCommand(cmd) {
+      if (!writer) { appendLog('[WARN] Not connected to serial port'); return; }
+      const data = new TextEncoder().encode(cmd.trim() + '\n');
+      await writer.write(data);
+      appendLog('> ' + cmd.trim());
+    }
+
+    function parseLine(line) {
+      // Format: CAB: -18.0 (SP -18.0) | T_suc: -10.5 | T_p2: -12.0 | P: 2.34 (7.74 mA) | Tsat: -15.2 | SH: 4.7 | COMP: ON | FAN: 4 | EEV: 180/480 (AUTO)
+      if (!line.startsWith('CAB:')) return;
+      const m = line.match(
+        /CAB:\s*([^\s]+)\s*\(SP\s*([^)]+)\)\s*\|\s*T_suc:\s*([^\s]+)\s*\|\s*T_p2:\s*([^\s]+)\s*\|\s*P:\s*([^\s]+)\s*\(([\d.]+)\s*mA\)\s*\|\s*Tsat:\s*([^\s]+)\s*\|\s*SH:\s*([^\s]+)\s*\|\s*COMP:\s*(\w+)\s*\|\s*FAN:\s*(\d+)\s*\|\s*EEV:\s*(\d+)\/(\d+)\s*\((\w+)\)/
+      );
+      if (!m) return;
+
+      const [, cab, sp, tsuc, tp2, pres, ma, tsat, sh, comp, fan, eev, eevMax, eevMode] = m;
+
+      $('valCab').textContent = cab === 'FAULT' ? 'FAULT' : `${cab} °C`;
+      $('subCab').textContent = `Setpoint: ${sp} °C`;
+      $('valTsuc').textContent = tsuc === 'FAULT' ? 'FAULT' : `${tsuc} °C`;
+      $('valTp2').textContent = tp2 === 'FAULT' ? 'FAULT' : `${tp2} °C`;
+      $('valPres').textContent = pres === 'FAULT' ? 'FAULT' : `${pres} bar`;
+      $('subPres').textContent = `${ma} mA • Tsat: ${tsat} °C`;
+      $('valSH').textContent = sh === 'N/A' ? 'N/A' : `${sh} K`;
+
+      const compOn = comp === 'ON';
+      $('badgeComp').textContent = `COMP ${comp}`;
+      $('badgeComp').className = `badge ${compOn ? 'on' : 'off'}`;
+      $('subFan').textContent = `EC Fan Speed: ${fan} / 4`;
+
+      const pct = Math.round((Number(eev) / Number(eevMax)) * 100);
+      $('eevBar').style.width = `${pct}%`;
+      $('eevStatusLabel').textContent = `${eev} / ${eevMax} (${eevMode})`;
+
+      history.cab.push(cab === 'FAULT' ? null : parseFloat(cab));
+      history.tsuc.push(tsuc === 'FAULT' ? null : parseFloat(tsuc));
+      history.sh.push(sh === 'N/A' ? null : parseFloat(sh));
+      history.eevPct.push(pct / 2); // scaled 0..50 for visual overlay
+      for (const k of Object.keys(history)) {
+        if (history[k].length > MAX_POINTS) history[k].shift();
+      }
+      drawChart();
+    }
+
+    function drawChart() {
+      const canvas = $('chart');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid
+      const minY = -30, maxY = 50;
+      const toY = (v) => h - ((v - minY) / (maxY - minY)) * (h - 20) - 10;
+
+      ctx.strokeStyle = '#1b263b';
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px sans-serif';
+      for (let v = -20; v <= 40; v += 20) {
+        const y = toY(v);
+        ctx.beginPath(); ctx.moveTo(36, y); ctx.lineTo(w - 10, y); ctx.stroke();
+        ctx.fillText(`${v}`, 6, y + 4);
+      }
+
+      const drawSeries = (arr, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let started = false;
+        arr.forEach((v, i) => {
+          if (v === null || Number.isNaN(v)) { started = false; return; }
+          const x = 36 + (i / Math.max(1, MAX_POINTS - 1)) * (w - 46);
+          const y = toY(Math.max(minY, Math.min(maxY, v)));
+          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+      };
+
+      drawSeries(history.cab, '#38bdf8');
+      drawSeries(history.tsuc, '#22c55e');
+      drawSeries(history.sh, '#f59e0b');
+      drawSeries(history.eevPct, '#a78bfa');
+    }
+
+    async function connectSerial() {
+      if (!('serial' in navigator)) {
+        alert('Web Serial API is required. Open this file in Google Chrome or Microsoft Edge.');
+        return;
+      }
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        writer = port.writable.getWriter();
+        keepReading = true;
+        $('connBadge').textContent = 'Connected';
+        $('connBadge').className = 'badge connected';
+        $('btnConnect').disabled = true;
+        $('btnDisconnect').disabled = false;
+        appendLog('[INFO] Connected at 115200 baud.');
+
+        const decoder = new TextDecoderStream();
+        const inputDone = port.readable.pipeTo(decoder.writable);
+        reader = decoder.readable.getReader();
+
+        let buf = '';
+        while (keepReading) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            buf += value;
+            const lines = buf.split(/\r?\n/);
+            buf = lines.pop();
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              appendLog(line);
+              parseLine(line);
+              if (line.includes('Compressor -> MANUAL')) $('compModeLabel').textContent = 'MANUAL';
+              if (line.includes('Compressor -> AUTO')) $('compModeLabel').textContent = 'AUTO';
+            }
+          }
+        }
+        await inputDone.catch(() => {});
+      } catch (err) {
+        appendLog('[ERR] ' + err.message);
+      }
+    }
+
+    async function disconnectSerial() {
+      keepReading = false;
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch {}
+      try { if (writer) { writer.releaseLock(); } } catch {}
+      try { if (port) { await port.close(); } } catch {}
+      port = reader = writer = null;
+      $('connBadge').textContent = 'Disconnected';
+      $('connBadge').className = 'badge';
+      $('btnConnect').disabled = false;
+      $('btnDisconnect').disabled = true;
+      appendLog('[INFO] Disconnected.');
+    }
+
+    function setMasterUi(isManual) {
+      $('masterBadge').textContent = isManual ? 'MANUAL' : 'AUTO';
+      $('masterBadge').className = `badge ${isManual ? 'off' : 'connected'}`;
+      $('btnMasterAuto').classList.toggle('active-auto', !isManual);
+      $('btnMasterManual').classList.toggle('active-manual', isManual);
+    }
+
+    $('btnMasterAuto').onclick = () => {
+      setMasterUi(false);
+      $('compModeLabel').textContent = 'AUTO';
+      sendCommand('mode auto');
+    };
+    $('btnMasterManual').onclick = () => {
+      setMasterUi(true);
+      $('compModeLabel').textContent = 'MANUAL';
+      sendCommand('mode manual');
+    };
+
+    $('btnConnect').onclick = connectSerial;
+    $('btnDisconnect').onclick = disconnectSerial;
+    $('eevSlider').oninput = (e) => { $('eevSliderVal').textContent = e.target.value; };
+    $('btnSendEev').onclick = () => sendCommand(`eev ${$('eevSlider').value}`);
+    $('btnSetSp').onclick = () => sendCommand(`set ${$('spInput').value}`);
+    $('btnSendRaw').onclick = () => { sendCommand($('rawCmd').value); $('rawCmd').value = ''; };
+    $('rawCmd').onkeydown = (e) => { if (e.key === 'Enter') $('btnSendRaw').click(); };
+    $('btnClearLog').onclick = () => { $('logBox').innerHTML = ''; };
+    $('btnClearChart').onclick = () => {
+      for (const k of Object.keys(history)) history[k] = [];
+      drawChart();
+    };
+
+    document.querySelectorAll('button[data-cmd]').forEach((btn) => {
+      btn.onclick = () => sendCommand(btn.dataset.cmd);
+    });
+    document.querySelectorAll('button[data-eev]').forEach((btn) => {
+      btn.onclick = () => {
+        $('eevSlider').value = btn.dataset.eev;
+        $('eevSliderVal').textContent = btn.dataset.eev;
+        sendCommand(`eev ${btn.dataset.eev}`);
+      };
+    });
+
+    drawChart();
+  </script>
+</body>
+</html>
